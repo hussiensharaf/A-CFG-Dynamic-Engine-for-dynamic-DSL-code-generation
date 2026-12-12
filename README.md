@@ -2,7 +2,7 @@
     <img src=".assets/Logo.png" align="center" width="50%">
 </p>
 <p align="center">
-  <a href="https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/fix/optimization/LICENSE"><img src="https://img.shields.io/github/license/FCI-Suez-2021-2025/QueryFlow?style=default&logo=opensourceinitiative&logoColor=white&color=0080ff" alt="license"></a>
+  <a href="https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/main/LICENSE"><img src="https://img.shields.io/github/license/FCI-Suez-2021-2025/QueryFlow?style=default&logo=opensourceinitiative&logoColor=white&color=0080ff" alt="license"></a>
 	<img src="https://img.shields.io/github/last-commit/FCI-Suez-2021-2025/QueryFlow?style=default&logo=git&logoColor=white&color=0080ff" alt="last-commit">
 	<img src="https://img.shields.io/github/languages/top/FCI-Suez-2021-2025/QueryFlow?style=default&color=0080ff" alt="repo-top-language">
 	<img src="https://img.shields.io/github/languages/count/FCI-Suez-2021-2025/QueryFlow?style=default&color=0080ff" alt="repo-language-count">
@@ -19,8 +19,9 @@
 - [ Overview](#overview)
 - [ Features](#features)
 - [ Built With](#built-with)
+- [ Gallery](#gallery)
 - [ Project Structure](#project-structure)
-  - [ Project Index](#project-index)
+- [ Testing](#testing)
 - [ Getting Started](#getting-started)
   - [ Prerequisites](#prerequisites)
   - [ Installation](#installation)
@@ -31,64 +32,75 @@
 
 ##  Overview
 
-**_A CFG Dynamic Engine for DSL code generation_** It is a lightweight and user-friendly transpiler designed to simplify working with data.
-It helps users manage, execute, and visualize queries efficiently, making it easier to gain insights from various data sources using SQL Syntax.
+**_A CFG Dynamic Engine for DSL code generation_** — also known by its product name, **QueryFlow** — is a lightweight, user-friendly transpiler for working with data. It lets you manage, query, join, and visualize data from a wide range of sources using one consistent, SQL-like syntax, without writing any `pandas` code by hand.
 
-Abstract.
-Purpose – This research introduces a novel ETL engine designed to streamline and unify data integration processes. By employing a declarative SQL-like language, the engine empowers users to express complex data transformations without the need for intricate procedural coding. The engine dynamically generates domain-specific logic (DSL) in Python code based on user-defined queries, ensuring efficient data extraction, transformation, and loading from diverse sources. The proposed engine interface inherits the simplicity of the SQL and Language-integrated query (LINQ) frameworks. It provides a powerful abstraction for processing in-memory data collections, enabling developers to express queries declaratively. Given the widespread popularity of large language models (LLMs), but they may not be trained using specific vocabulary, which leads to unsatisfactory results. Therefore, data scientists still need to generate code according to Domain-Specific Logic (DSL). (Abejide Ade-Ibijola and George Obaido. 2017) The use of CFG (context free grammar) as a core module in the engine facilitates easy customization and integration with various ETL tools and libraries. More importantly, the engine's reliance on CFG provides a powerful mechanism for programmers to incorporate domain-specific logic and extend the engine's functionality to address unique data processing challenges.
+A query such as `SELECT sum(amount) FROM {csv:/data/sales.csv} GROUP BY region;` is parsed by a hand-written lexer/parser (built with PLY — Python Lex-Yacc) into an AST, then compiled into a small, readable Python/`pandas` script that is executed to produce the result. The same syntax works whether the data comes from a local CSV, a SQLite/MSSQL database, a remote Google Earth Engine collection, or a folder of images.
 
-Methodology – The proposed engine encompasses a dynamic core that can be extended or modified at runtime. It borrows some concepts from the automata theory and tools of compilers construction. CFG production rules are embedded as a loosely coupled module in the core of the engine. It uses the famous compilers’ tools LEX and YAAC for scanning and parsing a given query using CFG rules. 
+**For the full language reference** — every keyword, operator, and data source the engine understands, with worked examples — see **[`docs/LANGUAGE_GUIDE.md`](docs/LANGUAGE_GUIDE.md)**.
 
-Findings – Benchmark results demonstrate the engine's superior performance compared to existing ETL solutions, particularly when handling various data formats. The SQL-like interface provides a consistent programming paradigm for data engineers, fostering easier adoption and increased productivity. The engine's ability to handle large-scale datasets and complex transformations makes it well-suited for demanding data integration scenarios. Moreover, Benchmarking of PETL and Panadas libraries show that operations against CSV, SQLite and JSON are relatively faster than the famous relational database management system; MS-SQL Server. Interestingly in contrast to other data-sources, JSON takes more time for reading than time for writing operations, due to its recursive nature. Generally, Pandas proved superior to PETL in performance.
-
-Originality/value – Programmers and experienced data engineers can extend and modify the ETL functionalities and specify customized behavior at runtime by modifying the CFG based core of the engine. More data sources can easily be integrated.
-
-Keywords Dynamic, Python, code generation, ETL, In-memory data collections, compilers, LINQ, CFG , LEX, YAAC, modular architecture, DSL, LLMs, benchmarks.
+> Abstract (research framing). This engine was originally introduced as a novel ETL approach to streamline and unify data integration: a declarative, SQL-like language that lets users express complex data transformations without procedural code, dynamically generating domain-specific logic (DSL) in Python from each query. Its interface borrows the simplicity of SQL and Language-Integrated Query (LINQ), offering a declarative abstraction over in-memory data collections. Using a context-free grammar (CFG) as the engine's core — the same tool compilers use, via the classic LEX/YACC approach — makes the engine easy to extend with new syntax and new data sources without touching its existing logic. *(Abejide Ade-Ibijola and George Obaido, 2017, on LLMs and DSL generation.)*
 
 ---
 
 ##  Features
 
-- **Data Manipulation**: Using SQL Select operation
-  - **Local**:
-    - **Databases**:
-        - **SQLite**
-        - **MSSQL**
-    - **Flat Files**:
-      - **CSV**
-      - **JSON**
-      - **XML**
-      - **Excel**
-      - **HTML**
-  - **Remote**:
-    - **Google Earth Engine (GEE)**
-    
+### Query language
 
-- **GUI**:
-  - **Themes**:
-    - **Dark Mode**
-    - **Light Mode**
-  - **Tabs**: Can be used to navigate between different Queries written by the user.
-    - **Content**:
-      - **SQL Text Box**: A text box for writing SQL queries.
-        - **Highlighting & formatting**: Syntax highlighting and formatting for the  written SQL queries.
-      - **Python Code Text Box**:Displaying the Translated written SQL query into Python code and the user can edit the generated Python code.
-      - **Table View**: Shows the result of the query in a tabular format.
-      
-      
-- **Visualization**: Using Pandas, Matplotlib and Seaborn to visualize data.
+A single SQL-like syntax covers:
+
+- **`SELECT`** — with `DISTINCT`, column aliasing, qualified/bracketed/positional column references, and writing results straight to a new destination with `INTO`.
+- **Joins** — `INNER`/`LEFT [OUTER]`/`RIGHT [OUTER]`/`FULL [OUTER]` `JOIN`, with `AND`/`OR`-combined `ON` conditions, and an **automatic coordinate-tolerance join**: a join column named `lat`/`latitude`/`lon`/`longitude`/`x`/`y` matches within ±0.0001° instead of requiring exact equality, so GPS data from different sources lines up without manual rounding.
+- **`WHERE`** — the usual comparison operators plus `AND`/`OR`/`NOT` with conventional precedence, and a regex-powered `LIKE`.
+- **Aggregation** — 15 functions (`sum`, `mean`, `median`, `min`, `max`, `count`, `nunique`, `std`, `var`, `first`, `last`, `prod`, `sem`, `size`, `quantile`), usable with or without `GROUP BY`.
+- **Arithmetic & computed columns** — `+ - * / %` anywhere a column can go, with optional `AS alias`.
+- **`GROUP BY` / `ORDER BY` / `LIMIT` / `TAIL`**.
+- **`INSERT INTO ... VALUES`**, **`UPDATE ... SET ... WHERE`**, **`DELETE FROM ... WHERE`** — writing back to any supported destination.
+
+See **[`docs/LANGUAGE_GUIDE.md`](docs/LANGUAGE_GUIDE.md)** for the complete grammar, every data source's exact syntax, and the non-obvious details (e.g. string literals are double-quoted, `LIKE` is a regex, aggregation results are auto-named).
+
+### Data sources
+
+- **Local databases**: SQLite, MSSQL.
+- **Local flat files**: CSV, JSON, XML, Excel, HTML.
+- **Media / computer vision**: a folder of images (bird-pose detection from filenames, via OpenCV), or a video file (bird detection via a cascade classifier) — read-only sources.
+- **Remote**: Google Earth Engine — single-point or polygon (`AREA`) extraction, with **multiple datasets fetched concurrently** and auto-joined on their shared timestamp.
+
+Every writable source (everything except the media/CV and GEE sources) can also be the target of `INSERT`, `UPDATE`, `DELETE`, or a `SELECT ... INTO`.
+
+### GUI
+
+- **Themes**: dark mode and light mode.
+- **Tabs**: write and run several queries side by side.
+- **SQL editor**: syntax highlighting plus a context-aware **autocomplete engine** — keywords, data source types, columns, join/condition hints, as you type.
+- **Generated Python view**: see (and edit) the exact `pandas` code your query compiles to before running it.
+- **Results table**: tabular view of the result, with sort, delete-column, and computed-column actions.
+- **Chart & map views**: switch between a results table, charts, or a map (for geospatial/GEE results) — both implemented as small registries, so adding a new chart or view type doesn't require editing existing dispatch code.
+
+### Visualization
+
+Charts via Pandas, Matplotlib, and Seaborn (line, scatter, bar, count plots, histograms); maps via Folium for geospatial results.
+
+### AI-assisted dataset discovery (optional)
+
+`ai_assistant/` holds an optional, separate utility that uses an LLM (via `langchain`) over a vector store of Google Earth Engine's dataset catalog to help find the right GEE dataset for a natural-language description, and to scrape/augment dataset metadata. This is independent of the core engine, is not required to use QueryFlow, and needs its own API keys in a `.env` file to run.
 
 ---
 
 ##  Built With
 
-- **CustomTkinter**: For creating a modern and responsive user interface.
-- **Ply**: For parsing and interpreting query syntax.  
-- **TkSheet**: For displaying tabular data in an interactive spreadsheet format.  
-- **Pandas**: For data manipulation and analysis.  
-- **SQLAlchemy**: For database interaction and management.  
-- **sqlparse**: For parsing and formatting SQL queries.  
-- **Google Earth Engine (GEE)**: For integrating geospatial data analysis capabilities.
+- **[CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)** — the desktop GUI.
+- **[Ply](https://github.com/dabeaz/ply)** — the lexer/parser (LALR) behind the query language.
+- **[TkSheet](https://github.com/ragardner/tksheet)** — the interactive results table.
+- **[Pandas](https://pandas.pydata.org/)** / **NumPy** — all data manipulation and analysis.
+- **[SQLAlchemy](https://www.sqlalchemy.org/)** — database connectivity (SQLite, MSSQL).
+- **sqlparse** — SQL formatting/highlighting support.
+- **openpyxl**, **lxml** — Excel and XML/HTML file support.
+- **Matplotlib**, **Seaborn**, **mplcursors** — charting.
+- **Folium** — map visualization.
+- **OpenCV (`opencv-python`)** — the image/video (bird-detection) data sources.
+- **[Google Earth Engine API](https://earthengine.google.com/)** — remote geospatial data extraction.
+- **pytest** — the automated test suite (see [Testing](#testing)).
+- *Optional, for the AI assistant utility only*: `langchain`, `langchain-openai`/`langchain-ollama`/`langchain-nvidia-ai-endpoints`, `langchain-chroma`, `playwright`, `python-dotenv`.
 
 ---
 
@@ -129,202 +141,64 @@ Keywords Dynamic, Python, code generation, ETL, In-memory data collections, comp
 ##  Project Structure
 
 ```sh
-└── QueryFlow/
+└── A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/
     ├── LICENSE
-    ├── app
-    │   ├── __init__.py
-    │   ├── compiler
-    │   ├── core
-    │   ├── cv
-    │   ├── etl
-    │   ├── gui
-    │   └── utility.py
-    ├── main.py
+    ├── main.py                     # Entry point: launches the GUI
     ├── requirements.txt
-    └── testing_datasets
+    ├── run_tests.py                # Thin wrapper around `pytest tests/`
+    ├── docs/
+    │   └── LANGUAGE_GUIDE.md       # Full DSL/query-language reference
+    ├── app/
+    │   ├── compiler/               # Lexer (lex.py) + parser/codegen (yacc.py) + AST node types
+    │   ├── core/                   # Cross-cutting: typed errors, Result monad, logging config,
+    │   │                           # shared query utilities (e.g. coordinate-column detection)
+    │   ├── etl/                    # Query execution engine
+    │   │   ├── core.py             # extract/transform_select/join/join_multi/join_with_or/load
+    │   │   ├── helpers.py          # Filtering, aggregation, GROUP/ORDER BY application
+    │   │   ├── controllers.py      # compile_to_python(): the lex → parse → codegen pipeline
+    │   │   ├── autoComplete/       # Context-aware SQL autocomplete engine (used by the GUI editor)
+    │   │   └── data/               # Per-source extractors/loaders
+    │   │       ├── data_factories.py   # Registry mapping datasource type -> extractor/loader
+    │   │       ├── local/               # database.py (SQLite/MSSQL), flat_data.py (CSV/JSON/XML/
+    │   │       │                        # Excel/HTML), media.py (images/video via app/cv)
+    │   │       └── remote/
+    │   │           ├── remote_data.py           # GEE extraction, multi-dataset parallel fetch
+    │   │           └── gee/google_earth_api_data_collector.py
+    │   ├── cv/                     # Computer-vision pipeline backing the image/video data sources
+    │   └── gui/                    # CustomTkinter desktop UI
+    │       ├── ui_compiler.py      # Main application window
+    │       ├── base_frame.py
+    │       ├── error_frame/        # Error display popup
+    │       ├── vertical_tab_view/  # Per-query tabs, SQL text box + syntax highlighting
+    │       └── results_frame/      # Generated-Python view + results table/chart/map views
+    │           └── table_result_frame/
+    │               ├── chart_types.py      # Registry of chart tab types
+    │               ├── result_views.py     # Registry of result-view buttons (chart/map/...)
+    │               └── map_visualization.py
+    ├── ai_assistant/                # Optional LLM-assisted GEE dataset discovery (needs API keys)
+    ├── tests/                      # pytest suite - see tests/README.md
+    └── testing_datasets/
         └── hotel_bookings.csv
 ```
 
-
-###  Project Index
-<details open>
-	<summary><b><code>QueryFlow/</code></b></summary>
-	<details> <!-- __root__ Submodule -->
-		<summary><b>__root__</b></summary>
-		<blockquote>
-			<table>
-			<tr>
-				<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/main.py'>main.py</a></b></td>
-			</tr>
-			<tr>
-				<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/requirements.txt'>requirements.txt</a></b></td>
-			</tr>
-			</table>
-		</blockquote>
-	</details>
-	<details> <!-- app Submodule -->
-		<summary><b>app</b></summary>
-		<blockquote>
-			<table>
-			<tr>
-				<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/utility.py'>utility.py</a></b></td>
-			</tr>
-			</table>
-			<details>
-				<summary><b>core</b></summary>
-				<blockquote>
-					<table>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/core/errors.py'>errors.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/core/result_monad.py'>result_monad.py</a></b></td>
-					</tr>
-					</table>
-				</blockquote>
-			</details>
-			<details>
-				<summary><b>etl</b></summary>
-				<blockquote>
-					<table>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/etl/controllers.py'>controllers.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/etl/helpers.py'>helpers.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/etl/core.py'>core.py</a></b></td>
-					</tr>
-					</table>
-				</blockquote>
-			</details>
-			<details>
-				<summary><b>cv</b></summary>
-				<blockquote>
-					<table>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/video_reader.py'>video_reader.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/details_extractor.py'>details_extractor.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/detector.py'>detector.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/operation_main.py'>operation_main.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/threading_main.py'>threading_main.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/bird_move.py'>bird_move.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/bird.py'>bird.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/cv/folder_reader.py'>folder_reader.py</a></b></td>
-					</tr>
-					</table>
-				</blockquote>
-			</details>
-			<details>
-				<summary><b>gui</b></summary>
-				<blockquote>
-					<table>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/ui_compiler.py'>ui_compiler.py</a></b></td>
-					</tr>
-					</table>
-					<details>
-						<summary><b>error_frame</b></summary>
-						<blockquote>
-							<table>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/error_frame/error_details_popup.py'>error_details_popup.py</a></b></td>
-							</tr>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/error_frame/error_frame.py'>error_frame.py</a></b></td>
-							</tr>
-							</table>
-						</blockquote>
-					</details>
-					<details>
-						<summary><b>results_frame</b></summary>
-						<blockquote>
-							<table>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/python_frame.py'>python_frame.py</a></b></td>
-							</tr>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/results_frame.py'>results_frame.py</a></b></td>
-							</tr>
-							</table>
-							<details>
-								<summary><b>table_result_frame</b></summary>
-								<blockquote>
-									<table>
-									<tr>
-										<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/table_result_frame/visualization.py'>visualization.py</a></b></td>
-									</tr>
-									<tr>
-										<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/table_result_frame/table_widget.py'>table_widget.py</a></b></td>
-									</tr>
-									<tr>
-										<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/table_result_frame/table_frame.py'>table_frame.py</a></b></td>
-									</tr>
-									<tr>
-										<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/results_frame/table_result_frame/multi_selection_dropdown.py'>multi_selection_dropdown.py</a></b></td>
-									</tr>
-									</table>
-								</blockquote>
-							</details>
-						</blockquote>
-					</details>
-					<details>
-						<summary><b>vertical_tab_view</b></summary>
-						<blockquote>
-							<table>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/vertical_tab_view/tab_button.py'>tab_button.py</a></b></td>
-							</tr>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/vertical_tab_view/vertical_tab_view.py'>vertical_tab_view.py</a></b></td>
-							</tr>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/vertical_tab_view/content_frame.py'>content_frame.py</a></b></td>
-							</tr>
-							<tr>
-								<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/gui/vertical_tab_view/sql_textbox_colorizer.py'>sql_textbox_colorizer.py</a></b></td>
-							</tr>
-							</table>
-						</blockquote>
-					</details>
-				</blockquote>
-			</details>
-			<details>
-				<summary><b>compiler</b></summary>
-				<blockquote>
-					<table>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/compiler/lex.py'>lex.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/compiler/yacc.py'>yacc.py</a></b></td>
-					</tr>
-					<tr>
-						<td><b><a href='https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation/blob/master/app/compiler/ast_nodes.py'>ast_nodes.py</a></b></td>
-					</tr>
-					</table>
-				</blockquote>
-			</details>
-		</blockquote>
-	</details>
-</details>
+For the exact, browsable file tree, see the repository on GitHub:
+[hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation](https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation).
 
 ---
+
+## Testing
+
+The project has an extensive, GUI-free `pytest` suite covering the compiler (lexer/parser/codegen), the ETL/join engine, the autocomplete engine, GUI registry logic (via dependency-free extracted modules, since the real GUI can't be constructed headlessly), and more — all pure Python/pandas logic with no display, network, or cloud credentials required.
+
+```sh
+pip install -r requirements.txt
+python3 run_tests.py        # or: pytest tests/
+```
+
+See [`tests/README.md`](tests/README.md) for the full layout and for the handful of `xfail`-marked tests that document known, reproducible edge cases rather than silently skipping them.
+
+---
+
 ##  Getting Started
 
 ###  Prerequisites
@@ -332,23 +206,23 @@ Keywords Dynamic, Python, code generation, ETL, In-memory data collections, comp
 Before getting started with QueryFlow, ensure your runtime environment meets the following requirements:
 
 - **Programming Language:** Python 3.12
+- Optional, only if you need them: an ODBC driver + `pyodbc` for MSSQL sources, a Google Earth Engine account/project for `gee:` sources, and (for the optional AI assistant utility) API keys in a `.env` file.
 
 ###  Installation
 
 **From source:**
 
-1. Clone the QueryFlow repository:
+1. Clone the repository:
 ```sh
 ❯ git clone https://github.com/hussiensharaf/A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation
 ```
 
 2. Navigate to the project directory:
 ```sh
-❯ cd QueryFlow
+❯ cd A-CFG-Dynamic-Engine-for-dynamic-DSL-code-generation
 ```
 
 3. Install the project dependencies:
-
 
 **Using `pip`** &nbsp; [<img align="center" src="https://img.shields.io/badge/Pip-3776AB.svg?style={badge_style}&logo=pypi&logoColor=white" />](https://pypi.org/project/pip/)
 
@@ -358,11 +232,12 @@ Before getting started with QueryFlow, ensure your runtime environment meets the
 
 ###  Usage
 Run QueryFlow using the following command:
-**Using `pip`** &nbsp; [<img align="center" src="https://img.shields.io/badge/Pip-3776AB.svg?style={badge_style}&logo=pypi&logoColor=white" />](https://pypi.org/project/pip/)
 
 ```sh
 ❯ python main.py
 ```
+
+Then write a query in the SQL text box of any tab — see **[`docs/LANGUAGE_GUIDE.md`](docs/LANGUAGE_GUIDE.md)** for the full syntax — and run it to see the generated Python code and the result table, chart, or map.
 
 ---
 
