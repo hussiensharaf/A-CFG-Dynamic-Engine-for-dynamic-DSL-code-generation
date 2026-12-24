@@ -67,6 +67,17 @@ See **[`docs/LANGUAGE_GUIDE.md`](docs/LANGUAGE_GUIDE.md)** for the complete gram
 
 Every writable source (everything except the media/CV and GEE sources) can also be the target of `INSERT`, `UPDATE`, `DELETE`, or a `SELECT ... INTO`.
 
+### User-defined functions
+
+Define a typed function once, before the `SELECT`, and call it in the select list, `WHERE`, `GROUP BY` or `ORDER BY`:
+
+```sql
+FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);
+SELECT name, tax(price, 0.14) AS total FROM {csv:orders.csv} WHERE tax(price, 0.14) > 100;
+```
+
+Parameter and return types are `INT`, `FLOAT` or `STRING`; calls are checked at compile time (argument count, types, unknown names) and expanded into ordinary expressions. See the [Language Guide](docs/LANGUAGE_GUIDE.md#user-defined-functions).
+
 ### GUI
 
 - **Themes**: dark mode and light mode.

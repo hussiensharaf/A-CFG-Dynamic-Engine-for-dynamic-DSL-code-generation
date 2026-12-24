@@ -25,7 +25,7 @@ def people(tmp_path):
 
 
 def test_statement_start():
-    assert suggest("")[1] == ["SELECT", "INSERT INTO", "UPDATE", "DELETE FROM", "AREA"]
+    assert suggest("")[1] == ["SELECT", "INSERT INTO", "UPDATE", "DELETE FROM", "AREA", "FUNCTION"]
     assert suggest("se") == ("se", ["SELECT"])
     assert suggest("select * from {csv:a.csv};\nde") == ("de", ["DELETE FROM"])
 
@@ -108,7 +108,7 @@ def test_every_keyword_offered_is_one_the_language_has(people):
     for prefix in prefixes:
         for item in complete(prefix, len(prefix))[1]:
             if item.kind == "keyword":
-                assert set(item.text.split()) <= set(reserved) | {"AREA"}, item.text
+                assert set(item.text.split()) <= set(reserved) | {"AREA", "FUNCTION", "RETURNS", "INT", "FLOAT", "STRING"}, item.text
             if item.kind == "function":
                 assert item.text.rstrip("(") in agg_functions
 
@@ -134,3 +134,26 @@ def test_accepting_suggestions_builds_a_query_that_compiles(people, steps):
             query = query[:start] + items[0].text
     result = compile_to_python(query)
     assert result.is_success(), (query, result)
+
+
+def test_function_definition_is_guided_step_by_step():
+    assert suggest("FUN") == ("FUN", ["FUNCTION"])
+    assert suggest("FUNCTION f(x ")[1] == ["INT", "FLOAT", "STRING"]
+    assert suggest("FUNCTION f(x INT, y ")[1] == ["INT", "FLOAT", "STRING"]
+    assert suggest("FUNCTION f(x INT) ")[1] == ["RETURNS"]
+    assert suggest("FUNCTION f(x INT) RETURNS ")[1] == ["INT", "FLOAT", "STRING"]
+    assert suggest("FUNCTION f(x INT) RETURNS INT ")[1] == ["AS"]
+    assert suggest("FUNCTION f(x INT, y FLOAT) RETURNS INT AS x + ")[1] == ["x", "y"]
+
+
+def test_defined_functions_are_offered_in_the_query_and_the_parameters_are_not():
+    query = "FUNCTION tax(p FLOAT) RETURNS FLOAT AS p * 2;\nSELECT ta"
+    assert suggest(query) == ("ta", ["tax("])
+    assert suggest("FUNCTION tax(p FLOAT) RETURNS FLOAT AS p * 2;\n")[1][-1] == "FUNCTION"
+
+
+def test_a_definition_is_compilable_when_completed_as_suggested(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a.csv").write_text("x\n1\n")
+    query = "FUNCTION tax(p FLOAT) RETURNS FLOAT AS p * 2;\nSELECT tax(x) FROM {csv:a.csv};"
+    assert compile_to_python(query).is_success()

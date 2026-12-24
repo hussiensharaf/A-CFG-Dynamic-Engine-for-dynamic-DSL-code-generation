@@ -8,9 +8,10 @@ words inside a path as SQL keywords and broke the path across lines:
 the query then failed. Datasource literals and string literals are therefore
 swapped out for placeholders while sqlparse runs, and put back untouched.
 
-"AREA name = ...;" definitions are not SQL at all - sqlparse put every
-coordinate on a line of its own - so those before the query are kept as
-written and only the query after them is tidied.
+"AREA name = ...;" and "FUNCTION name(...) RETURNS type AS ...;" definitions
+are not SQL at all - sqlparse put every coordinate on a line of its own - so
+those before the query are kept as written and only the query after them is
+tidied.
 """
 
 import re
@@ -21,9 +22,12 @@ import sqlparse
 # not taken for the start of a literal; they are left in place.
 _LITERALS = re.compile(r'(/\*.*?\*/)|\{[^{}]*\}|"[^"\n]*"', re.DOTALL)
 
-# The area definitions (and any comments among them) at the top of a query.
+# The area and function definitions (and any comments among them) at the top
+# of a query.
 _DEFINITIONS = re.compile(
-    r"(?:(?:\s|/\*.*?\*/)*(?i:area)\s+\w+\s*=[^;{}]*;)+", re.DOTALL
+    r"(?:(?:\s|/\*.*?\*/)*(?:(?i:area)\s+\w+\s*=[^;{}]*;"
+    r"|(?i:function)\s+\w+\s*\([^)]*\)\s*(?i:returns)\s+\w+\s+(?i:as)\s[^;{}]*;))+",
+    re.DOTALL,
 )
 
 

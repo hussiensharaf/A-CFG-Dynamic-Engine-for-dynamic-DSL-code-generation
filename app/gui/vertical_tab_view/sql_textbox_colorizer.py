@@ -57,6 +57,9 @@ class Colorizer:
         "SET",
         "DELETE",
         "GROUP",
+        "FUNCTION",
+        "RETURNS",
+        "AS",
     ]
     AGGREGATION_FUNCTIONS = [
         "SUM",
