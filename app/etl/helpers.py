@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import re
 from typing import Any, Generic, Tuple, TypeVar
@@ -52,6 +53,22 @@ _ARITHMETIC_OPERATORS = {
 }
 
 
+def cast_value(value: Any, to: str):
+    """Convert a column (Series) or a single value to INT, FLOAT or STRING,
+    the types a user-defined function declares for its parameters/result.
+    INT truncates towards zero; a column with gaps becomes a nullable Int64."""
+    if not isinstance(value, pd.Series):
+        return cast_value(pd.Series([value]), to).iloc[0].item() if to != "STRING" else str(value)
+    if to == "STRING":
+        return value.astype(str)
+    if to == "FLOAT":
+        return pd.to_numeric(value).astype("float64")
+    if to == "INT":
+        truncated = np.trunc(pd.to_numeric(value))
+        return truncated.astype("Int64" if truncated.isna().any() else "int64")
+    raise ValueError(f"Unknown type {to}")
+
+
 def evaluate_expression(data: pd.DataFrame, expression: Any):
     """
     Resolve one WHERE/SELECT/GROUP BY/ORDER BY operand against `data`:
@@ -69,6 +86,8 @@ def evaluate_expression(data: pd.DataFrame, expression: Any):
     """
     if isinstance(expression, dict):
         operator = expression["type"]
+        if operator == "cast":  # result of a user-defined function call
+            return cast_value(evaluate_expression(data, expression["left"]), expression["to"])
         left = evaluate_expression(data, expression["left"])
         right = evaluate_expression(data, expression["right"])
         return _ARITHMETIC_OPERATORS[operator](left, right)

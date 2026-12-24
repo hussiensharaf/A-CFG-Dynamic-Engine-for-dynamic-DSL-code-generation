@@ -66,3 +66,15 @@ def test_area_definitions_are_left_as_written(definitions):
     formatted = format_query(query)
     assert formatted.startswith(definitions + "\nselect *\nfrom {gee:")
     assert format_query(formatted) == formatted
+
+
+def test_function_definitions_are_left_as_written():
+    definitions = (
+        "FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);\n"
+        "AREA farm = ((31.2,30.0),(31.3,30.0),(31.3,30.1));"
+    )
+    query = definitions + "\nSELECT tax(price, 0.14) AS t FROM {csv:a.csv} WHERE price > 1 AND qty < 5;"
+    formatted = format_query(query)
+    assert formatted.startswith(definitions + "\nSELECT")
+    assert "{csv:a.csv}" in formatted
+    assert format_query(formatted) == formatted  # tidying twice changes nothing

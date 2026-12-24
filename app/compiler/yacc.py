@@ -12,6 +12,7 @@ from app.core.errors import ParserError
 from app.etl.helpers import is_coordinate_like_column, _arith_expr_display_name
 from app.core.query_utils import parse_datasource
 from app.core.gee_path import GEE_TYPES, Circle, Polygon, resolve_areas
+from app.core import user_functions
 
 
 start = "start"
@@ -126,10 +127,12 @@ def p_area_definitions_empty(p):
     # Reduced once at the start of every SELECT, so no definition can leak
     # from one query into the next.
     p.parser.areas = {}
+    p.parser.functions = {}
 
 
 def p_area_definitions(p):
-    "area_definitions : area_definitions area_definition"
+    """area_definitions : area_definitions area_definition
+    | area_definitions function_definition"""
 
 
 def p_area_definition(p):
@@ -142,6 +145,79 @@ def p_area_definition(p):
     if name in p.parser.areas:
         raise _syntax_error(f"Area '{name}' is defined twice.", p, 2)
     p.parser.areas[name] = p[4]
+
+
+###########################
+# == FUNCTION DEFINITIONS ==
+###########################
+
+# "FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);"
+# before a SELECT, called as tax(price, 0.14) wherever an expression is
+# allowed. FUNCTION, RETURNS and the type names are matched as identifiers,
+# like AREA, so columns with those names keep working. See
+# app/core/user_functions.py for the rules (types, expansion).
+
+
+def p_function_definition(p):
+    """function_definition : SIMPLE_COLNAME SIMPLE_COLNAME LPAREN function_params RPAREN SIMPLE_COLNAME SIMPLE_COLNAME AS exp SIMICOLON
+    | SIMPLE_COLNAME SIMPLE_COLNAME LPAREN RPAREN SIMPLE_COLNAME SIMPLE_COLNAME AS exp SIMICOLON"""
+    if len(p) == 11:
+        keyword, name, params, returns_kw, returns, body = p[1], p[2], p[4], p[6], p[7], p[9]
+        returns_at = 6
+    else:
+        keyword, name, params, returns_kw, returns, body = p[1], p[2], [], p[5], p[6], p[8]
+        returns_at = 5
+    if keyword.lower() != "function":
+        raise _syntax_error(
+            f"Syntax error at '{keyword}': expected SELECT, AREA name = ...; "
+            "or FUNCTION name(...) RETURNS type AS expression;",
+            p,
+        )
+    if returns_kw.lower() != "returns":
+        raise _syntax_error(
+            f"Syntax error at '{returns_kw}': expected RETURNS <type> after the parameters.",
+            p,
+            returns_at,
+        )
+    if name in p.parser.functions:
+        raise _syntax_error(f"Function '{name}' is defined twice.", p, 2)
+    try:
+        p.parser.functions[name] = user_functions.define(name, params, returns, body)
+    except user_functions.FunctionError as error:
+        raise _syntax_error(str(error), p, 2)
+
+
+def p_function_params(p):
+    """function_params : SIMPLE_COLNAME SIMPLE_COLNAME
+    | function_params COMMA SIMPLE_COLNAME SIMPLE_COLNAME"""
+    if len(p) == 3:
+        p[0] = [(p[1], p[2])]
+    else:
+        p[0] = p[1] + [(p[3], p[4])]
+
+
+def p_arith_call(p):
+    """arith_call : SIMPLE_COLNAME LPAREN call_arguments RPAREN
+    | SIMPLE_COLNAME LPAREN RPAREN"""
+    name = p[1]
+    function = p.parser.functions.get(name)
+    if function is None:
+        known = ", ".join(p.parser.functions) or "none defined"
+        raise _syntax_error(
+            f"Unknown function '{name}' (functions in this query: {known}). "
+            "Define it before SELECT: FUNCTION name(param TYPE) RETURNS TYPE AS expression;",
+            p,
+        )
+    try:
+        p[0] = user_functions.call(function, p[3] if len(p) == 5 else [])
+    except user_functions.FunctionError as error:
+        raise _syntax_error(str(error), p)
+
+
+def p_call_arguments(p):
+    """call_arguments : exp
+    | call_arguments COMMA exp"""
+    p[0] = [p[1]] if len(p) == 2 else p[1] + [p[3]]
 
 
 def p_area_shape_polygon(p):
@@ -1123,13 +1199,15 @@ def p_exp(p):
 def p_arith_factor(p):
     """arith_factor : column
     | NUMBER
+    | STRING
     | arith_paren"""
     p[0] = p[1]
 
 
 def p_arith_paren(p):
     """arith_paren : LPAREN arith_expr RPAREN
-    | LPAREN arith_paren RPAREN"""
+    | LPAREN arith_paren RPAREN
+    | arith_call"""
     # Parenthesised arithmetic: "(a - b) / (a + b)", "price * (1 + tax)".
     # The tree already records the grouping, so the parentheses leave no
     # trace in it. A parenthesised group may be an operand (arith_factor)
@@ -1137,7 +1215,7 @@ def p_arith_paren(p):
     # comparison - those three alternatives are listed where they are used,
     # not through arith_expr, because arith_expr -> arith_paren would clash
     # with "(a + b) + c" (is the group a finished expression or an operand?).
-    p[0] = p[2]
+    p[0] = p[2] if len(p) == 4 else p[1]
 
 
 def p_arith_term_ge1_base(p):

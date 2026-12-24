@@ -71,12 +71,15 @@ _GEE_BANDS = {
     "CHIRPS": "CHIRPS",
 }
 
+_TYPES = ["INT", "FLOAT", "STRING"]
+_FUNCTION_HEAD = re.compile(r"\b(?i:function)\s+(\w+)\s*\(([^)]*)\)")
 _STATEMENT_STARTS = [
     "SELECT",
     "INSERT INTO",
     "UPDATE",
     "DELETE FROM",
     "AREA",
+    "FUNCTION",
     "TRAIN MODEL",
     "TEST MODEL",
     "PREDICT MODEL",
@@ -229,8 +232,38 @@ def _sources():
     return [Completion("{%s:" % name, "{%s:...}" % name, "source") for name in SOURCE_TYPES]
 
 
-def _functions():
-    return [Completion(f"{name}(", f"{name}( )", "function") for name in agg_functions]
+def _functions(query=""):
+    items = [Completion(f"{name}(", f"{name}( )", "function") for name in agg_functions]
+    for name in _user_function_names(query):
+        items.append(Completion(f"{name}(", f"{name}( )", "function"))
+    return items
+
+
+def _user_function_names(query):
+    visible = re.sub(r"/\*.*?\*/", " ", query, flags=re.DOTALL)
+    return list(dict.fromkeys(m.group(1) for m in _FUNCTION_HEAD.finditer(visible)))
+
+
+def _in_function_definition(upper, tokens, last):
+    """FUNCTION name(param TYPE, ...) RETURNS TYPE AS expression;"""
+    body = upper[1:]
+    if "AS" in body:
+        names = []
+        head = _FUNCTION_HEAD.search(" ".join(tokens))
+        if head:
+            names = [p.split()[0] for p in head.group(2).split(",") if p.split()]
+        if last == "AS" or last in ("(", ",", "+", "-", "*", "/", "%"):
+            return [Completion(n, n, "column") for n in names]
+        return []
+    if "RETURNS" in body:
+        return _keywords(*_TYPES) if last == "RETURNS" else _keywords("AS")
+    if ")" in body:
+        return _keywords("RETURNS")
+    # inside the parameter list, three tokens per parameter: name TYPE ,
+    inside = body[body.index("(") + 1 :] if "(" in body else []
+    if len(inside) % 3 == 1:  # a name was just typed, its type comes next
+        return _keywords(*_TYPES)
+    return []
 
 
 def _in_query(query, masked, cursor):
@@ -257,7 +290,8 @@ def _in_query(query, masked, cursor):
         return start, _in_model_statement(query, upper)
 
     clauses = ("SELECT", "FROM", "INTO", "WHERE", "GROUP", "ORDER", "LIMIT", "TAIL",
-               "JOIN", "ON", "UPDATE", "SET", "DELETE", "INSERT", "VALUES", "AREA")
+               "JOIN", "ON", "UPDATE", "SET", "DELETE", "INSERT", "VALUES", "AREA",
+               "FUNCTION")
     at = max((i for i, t in enumerate(upper) if t in clauses), default=None)
     if at is None:
         return start, _keywords(*_STATEMENT_STARTS)
@@ -272,9 +306,12 @@ def _in_query(query, masked, cursor):
             Completion("((", "((lon,lat),(lon,lat),(lon,lat))", "area"),
         ]
 
+    if clause == "FUNCTION":
+        return start, _in_function_definition(upper[at:], tokens[at:], last)
+
     if clause == "SELECT":
         if not rest or last in (",", "DISTINCT", "(", "+", "-", "/"):
-            items = _columns(query) + _functions()
+            items = _columns(query) + _functions(query)
             if not rest:
                 items = [Completion("*", "*", "column")] + items + _keywords("DISTINCT")
             elif last == "DISTINCT":
@@ -318,7 +355,7 @@ def _in_query(query, masked, cursor):
         if not rest:
             return start, _keywords("BY")
         if last in ("BY", ",", "("):
-            functions = _functions() if clause == "ORDER" and last != "(" else []
+            functions = _functions(query) if clause == "ORDER" and last != "(" else []
             return start, _columns(query) + functions
         if clause == "GROUP":
             return start, _keywords(*_TAIL_CLAUSES)

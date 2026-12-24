@@ -40,12 +40,13 @@ engine's internals (how the compiler or GUI are built) — see the main
    - [LIMIT / TAIL](#limit--tail)
 3. [Aggregation functions](#aggregation-functions)
 4. [Arithmetic expressions & computed columns](#arithmetic-expressions--computed-columns)
-5. [INSERT](#insert)
-6. [UPDATE](#update)
-7. [DELETE](#delete)
-8. [TRAIN / TEST / PREDICT MODEL](#train--test--predict-model)
-9. [Gotchas & non-obvious behavior](#gotchas--non-obvious-behavior)
-10. [Worked examples](#worked-examples)
+5. [User-defined functions](#user-defined-functions)
+6. [INSERT](#insert)
+7. [UPDATE](#update)
+8. [DELETE](#delete)
+9. [TRAIN / TEST / PREDICT MODEL](#train--test--predict-model)
+10. [Gotchas & non-obvious behavior](#gotchas--non-obvious-behavior)
+11. [Worked examples](#worked-examples)
 
 ---
 
@@ -427,6 +428,68 @@ SELECT (B8 - B4) / (B8 + B4) AS ndvi FROM {csv:/data/bands.csv};
 
 ---
 
+## User-defined functions
+
+A function has a name, typed parameters, a return type and a body. Define it
+before the `SELECT` (like an `AREA`), then call it wherever an expression can
+appear:
+
+```sql
+FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);
+
+SELECT name, tax(price, 0.14) AS total
+FROM {csv:/data/orders.csv}
+WHERE tax(price, 0.14) > 100
+ORDER BY tax(price, 0.14) DESC;
+```
+
+```
+FUNCTION <name>(<param> <TYPE>, ...) RETURNS <TYPE> AS <expression>;
+```
+
+- **Types:** `INT`, `FLOAT`, `STRING` (any letter case).
+- **Parameters:** zero or more, each with a type. Names must be different
+  from each other.
+- **Body:** one expression made of the parameters, numbers, `"strings"`,
+  `+ - * / %`, parentheses and calls to functions defined *earlier* in the
+  same query. It cannot use table columns directly - pass them in as
+  arguments. A function cannot call itself.
+- **Where a call can go:** the select list, `WHERE`, `GROUP BY`, `ORDER BY`,
+  inside arithmetic, as an argument of another call, and with `alias.column`
+  arguments after a `JOIN`.
+- **Several functions** may be defined, together with `AREA` definitions, in
+  any order before the `SELECT`.
+- Names are case-sensitive, like areas. A function may share a name with a
+  column (`price` the column and `price(x)` the call do not clash).
+- A call without `AS` is named after the call: `tax(price, 0.5)` gives a
+  column called `tax_price_0_5`.
+
+### Types are enforced
+
+- Each argument is converted to its parameter's type, and the result to the
+  declared return type. `INT` truncates towards zero (`3.9` becomes `3`);
+  `STRING` turns numbers into text; `FLOAT` turns whole numbers into decimals.
+- `/` always produces a decimal, so a function that divides and returns `INT`
+  truncates: `FUNCTION half(x INT) RETURNS INT AS x / 2;` gives `7` for `15`.
+- A mistake that can be seen without data is reported when the query is
+  compiled, with the name of the function and argument:
+  wrong number of arguments, text given where a number is expected (or the
+  reverse), a fraction given to an `INT` parameter, a body that uses a name
+  that is not a parameter, a body whose type does not match `RETURNS`, a
+  function defined twice, an unknown function or type.
+- Text can only be joined with `+` to other text (`"user-" + name`).
+
+### Limits
+
+- Definitions go before a `SELECT`. `INSERT`, `UPDATE` and `DELETE` do not
+  take definitions.
+- A call cannot be the argument of an aggregation (`sum(tax(price, 0.1))` is a
+  syntax error). Name it first, then group or sort on the name:
+  `SELECT tax(price, 0.1) AS t, sum(qty) ... GROUP BY t`.
+- Functions exist only for the query they are written in.
+
+---
+
 ## INSERT
 
 ```
@@ -588,6 +651,8 @@ does, but don't quite:
 - **Multiple GEE datasets are fetched concurrently**, not one after
   another — their results are still combined deterministically (joined on
   `time`) regardless of which network call happens to finish first.
+- **A function body can only use its parameters.** To use a column, pass it
+  as an argument: `tax(price, rate)`, not `FUNCTION tax() ... AS price * 2`.
 - **`DELETE` is the only statement with an optional trailing `;`** — every
   other statement requires one.
 
@@ -623,6 +688,13 @@ GROUP BY customer_id;
 
 -- Bird-pose extraction from a folder of images
 SELECT * FROM {images:/data/bird_photos};
+
+-- A typed user-defined function, used in select list, WHERE and ORDER BY
+FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);
+SELECT id, tax(price, 0.14) AS total
+FROM {csv:/data/orders.csv}
+WHERE tax(price, 0.14) > 100
+ORDER BY tax(price, 0.14) DESC;
 
 -- Modifying existing data
 UPDATE {sqlite:/data/app.db|orders} SET status = "archived" WHERE id <= 100;
