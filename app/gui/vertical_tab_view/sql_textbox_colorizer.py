@@ -60,6 +60,10 @@ class Colorizer:
         "FUNCTION",
         "RETURNS",
         "AS",
+        "TRAIN",
+        "TEST",
+        "PREDICT",
+        "MODEL",
     ]
     AGGREGATION_FUNCTIONS = [
         "SUM",
