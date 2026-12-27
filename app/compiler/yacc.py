@@ -376,10 +376,12 @@ def p_select(p):
     load_stmt = ""
     if p[4]:
         load_type, load_path = parse_datasource(p[4])
-        load_stmt = f"etl.load(transformed_data,'{load_type}','{load_path}')\n"
+        load_stmt = f"etl.load(transformed_data, {load_type!r}, {load_path!r})\n"
 
     # ---- Extract main data ----
-    extract_code = f"extracted_data = etl.extract('{file_type}', '{file_path}')\n"
+    extract_code = (
+        f"extracted_data = etl.extract({file_type!r}, {file_path!r})\n"
+    )
 
     # ---- Store alias mapping ----
     alias_mapping = {}
@@ -413,7 +415,9 @@ def p_select(p):
             join_var = f"join_df_{idx}"
 
             # Extract join table
-            join_code += f"{join_var} = etl.extract('{j_type}', '{j_path}')\n"
+            join_code += (
+                f"{join_var} = etl.extract({j_type!r}, {j_path!r})\n"
+            )
 
             # Store alias if exists
             if join_alias:
@@ -873,7 +877,7 @@ def p_insert(p):
     # the lexer (t_DATASOURCE) - e.g. "csv:/path/to/file.csv". Split it into
     # (type, path) the same way p_select does, instead of passing the whole
     # string through as a literal path.
-    datasource = str(p[3]).replace("\\", "\\\\")
+    datasource = str(p[3])
     file_type, file_path = parse_datasource(datasource)
 
     rows = [[_strip_string_quotes(cell) for cell in row] for row in p[6]]
@@ -889,7 +893,7 @@ def p_insert(p):
         # destination (see app.etl.core.load / ILoader.load) - INSERT
         # must always add to whatever is already at the destination, for
         # every destination kind, never replace it.
-        f"etl.load(data, '{file_type}', '{file_path}', mode='append')\n"
+        f"etl.load(data, {file_type!r}, {file_path!r}, mode='append')\n"
     )
 
 
@@ -915,7 +919,7 @@ def p_update(p):
     # this must overwrite, not append, since `updated_data` here is the
     # complete table (every row, matched or not), not merely the changed
     # subset the way INSERT's `data` is merely the newly added subset.
-    datasource = str(p[2]).replace("\\", "\\\\")
+    datasource = str(p[2])
     file_type, file_path = parse_datasource(datasource)
 
     assigns = [(column, _strip_string_quotes(value)) for column, value in p[4]]
@@ -929,7 +933,7 @@ def p_update(p):
     p[0] = (
         f"from app import etl\n"
         f"\n"
-        f"extracted_data = etl.extract('{file_type}', '{file_path}')\n"
+        f"extracted_data = etl.extract({file_type!r}, {file_path!r})\n"
         f"where_tree = {where_clause!r}\n"
         f"if where_tree:\n"
         f"    matched_index = etl.apply_filtering(extracted_data, where_tree).index\n"
@@ -937,7 +941,7 @@ def p_update(p):
         f"    matched_index = extracted_data.index\n"  # no WHERE - every row matches
         f"updated_data = extracted_data.copy()\n"
         f"{assign_lines}"
-        f"etl.load(updated_data, '{file_type}', '{file_path}', mode='overwrite')\n"
+        f"etl.load(updated_data, {file_type!r}, {file_path!r}, mode='overwrite')\n"
     )
 
 
@@ -972,7 +976,7 @@ def p_delete(p):
     # `remaining_data` is the complete surviving table, not a subset to
     # add, so this must replace the destination's contents, not append
     # to them.
-    datasource = str(p[3]).replace("\\", "\\\\")
+    datasource = str(p[3])
     file_type, file_path = parse_datasource(datasource)
 
     where_clause = p[4]
@@ -980,14 +984,14 @@ def p_delete(p):
     p[0] = (
         f"from app import etl\n"
         f"\n"
-        f"extracted_data = etl.extract('{file_type}', '{file_path}')\n"
+        f"extracted_data = etl.extract({file_type!r}, {file_path!r})\n"
         f"where_tree = {where_clause!r}\n"
         f"if where_tree:\n"
         f"    matched_index = etl.apply_filtering(extracted_data, where_tree).index\n"
         f"    remaining_data = extracted_data.loc[~extracted_data.index.isin(matched_index)]\n"
         f"else:\n"
         f"    remaining_data = extracted_data.iloc[0:0]\n"  # no WHERE - delete every row
-        f"etl.load(remaining_data, '{file_type}', '{file_path}', mode='overwrite')\n"
+        f"etl.load(remaining_data, {file_type!r}, {file_path!r}, mode='overwrite')\n"
     )
 
 

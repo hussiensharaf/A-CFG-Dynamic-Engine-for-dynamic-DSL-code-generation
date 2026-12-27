@@ -99,6 +99,10 @@ Charts via Pandas, Matplotlib, and Seaborn (line, scatter, bar, count plots, his
 
 `ai_assistant/` holds an optional, separate utility that uses an LLM (via `langchain`) over a vector store of Google Earth Engine's dataset catalog to help find the right GEE dataset for a natural-language description, and to scrape/augment dataset metadata. This is independent of the core engine, is not required to use QueryFlow, and needs its own API keys in a `.env` file to run.
 
+### SQL via Groq (optional)
+
+The query editor's **SQL via Groq** button translates a natural-language request or SQL into QueryFlow DSL, validates it with the existing compiler, and places the generated query and Python code in the editor. An existing GEE datasource and its `AREA` definitions in the editor are reused as context, so they need not be repeated in the prompt. It does not execute the query. Copy `.env.example` to `.env` and set `GROQ_API_KEY`; optionally set `GROQ_MODEL` to a model available to your Groq account (defaults to `llama-3.3-70b-versatile`). Text entered in the dialog and GEE source context are sent to Groq for translation.
+
 ---
 
 ##  Built With

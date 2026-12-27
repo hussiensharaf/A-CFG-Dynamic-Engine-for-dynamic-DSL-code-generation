@@ -112,6 +112,36 @@ def test_insert_satellite(content, messages):
     assert compile_to_python(content.query_text()).is_success()
 
 
+def test_groq_translation_populates_query_and_python_without_executing(
+    content, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.gui.vertical_tab_view.content_frame.execute_python_code",
+        lambda *_: pytest.fail("Groq translation must not execute a query"),
+    )
+
+    content._on_groq_translation_finished(
+        "SELECT * FROM {csv:data.csv};",
+        None,
+    )
+
+    assert " ".join(content.query_text().split()) == "SELECT * FROM {csv:data.csv};"
+    python_code = content.results_section.python_section.code_textbox.get(
+        "1.0", "end-1c"
+    )
+    assert "etl.extract" in python_code
+
+
+def test_groq_translation_requests_missing_datasource(content, messages):
+    content._on_groq_translation_finished(
+        "-- NEEDS_SOURCE: Include a QueryFlow datasource.",
+        None,
+    )
+
+    assert messages[-1] == "Include a QueryFlow datasource."
+    assert content.query_text() == ""
+
+
 def test_result_without_a_table_does_not_crash(content):
     content._on_execute_finished(Success(None), "etl.load(x, 'csv', 'a.csv')")
     assert content.results_section.table_section.gee_metadata is None

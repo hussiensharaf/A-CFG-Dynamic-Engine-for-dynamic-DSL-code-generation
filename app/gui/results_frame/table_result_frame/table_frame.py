@@ -99,11 +99,11 @@ class TableResultFrame(BaseFrame):
         self.table_theme = ""
         self.label.pack(pady=5)
         self.datasets_label.pack(pady=2)
+        self.button_frame.pack(side="bottom", pady=5)
         self.table.pack(fill="both", expand=True, padx=5)
         self.table.pack_propagate(False)
         
         # Pack buttons side by side
-        self.button_frame.pack(pady=5)
         self.sort_button.pack(side="left", padx=4)
         self.delete_column_button.pack(side="left", padx=4)
         self.compute_column_button.pack(side="left", padx=4)
