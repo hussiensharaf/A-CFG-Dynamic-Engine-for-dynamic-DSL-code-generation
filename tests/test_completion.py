@@ -43,7 +43,8 @@ def test_source_types_then_files(tmp_path, people):
     assert "{csv:" in suggest("select * from ")[1]
     assert suggest("select * from {cs") == ("cs", ["csv:"])
     typed, items = suggest(f"select * from {{csv:{tmp_path}/pe")
-    assert typed == f"{tmp_path}/pe" and items == [f"{people}}}"]
+    assert typed == f"{tmp_path}/pe"
+    assert items == [f"{tmp_path}/people.csv}}"]
 
 
 def test_column_names_come_from_the_file(people):

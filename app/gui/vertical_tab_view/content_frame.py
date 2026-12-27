@@ -23,6 +23,11 @@ from app.gui.base_frame import BaseFrame
 
 from app.core.result_monad import Success
 from app.etl.controllers import compile_to_python, execute_python_code
+from app.ai_assistant.groq_sql_translator import (
+    GroqTranslationError,
+    extract_gee_context,
+    translate_sql_request,
+)
 from app.gui.error_frame.error_frame import ErrorFrame
 
 from app.gui.results_frame.results_frame import ResultsFrame
@@ -39,7 +44,7 @@ from app.core.error_hints import explain_empty_gee
 from app.gui.vertical_tab_view import query_edits
 from app.gui.vertical_tab_view.completion_popup import EditorCompletion
 from app.core.gee_path import Circle, Polygon
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, simpledialog
 import csv
 
 
@@ -292,6 +297,13 @@ class TabContent(BaseFrame):
             width=80,
         )
 
+        self.groq_btn = ctk.CTkButton(
+            self.btn_frame,
+            text="SQL via Groq",
+            command=self.translate_with_groq,
+            width=120,
+        )
+
         self.results_section = ResultsFrame(self)
         self.error_section = ErrorFrame(
             self,
@@ -324,6 +336,7 @@ class TabContent(BaseFrame):
         self.btn_frame.pack(fill="x", pady=5, padx=10)
         self.execute_btn.pack(side="left", padx=5)
         self.run_btn.pack(side="left", padx=5)
+        self.groq_btn.pack(side="left", padx=5)
         self.results_section.pack(fill="both", expand=True, pady=5, padx=10)
         self.results_section.pack_propagate(False)
         self.error_section.pack(fill="x", pady=5, padx=10)
@@ -427,6 +440,77 @@ class TabContent(BaseFrame):
             self.results_section.python_section.clear_code()
             self.error_section.set_error(error_message)
         self.results_section.table_section.clear_table()
+
+    def translate_with_groq(self):
+        query_context = extract_gee_context(self.query_text())
+        prompt = simpledialog.askstring(
+            "SQL via Groq",
+            "Describe the query or paste SQL. A GEE source already in the editor "
+            "will be reused; otherwise include a QueryFlow data source. "
+            "Your text and GEE source context will be sent to Groq.",
+            parent=self.winfo_toplevel(),
+        )
+        if prompt is None or not prompt.strip():
+            return
+
+        self.groq_btn.configure(state="disabled", text="Translating...")
+
+        def run_in_background():
+            try:
+                translated_query = translate_sql_request(
+                    prompt, query_context=query_context
+                )
+                error_message = None
+            except GroqTranslationError as error:
+                translated_query = None
+                error_message = str(error)
+
+            self.after(
+                0,
+                lambda query=translated_query, error=error_message: (
+                    self._on_groq_translation_finished(query, error)
+                ),
+            )
+
+        threading.Thread(target=run_in_background, daemon=True).start()
+
+    def _on_groq_translation_finished(
+        self, translated_query: str | None, error_message: str | None
+    ) -> None:
+        if not self.winfo_exists():
+            return
+        self.groq_btn.configure(state="normal", text="SQL via Groq")
+
+        if error_message:
+            messagebox.showerror("Groq Translation Error", error_message, parent=self)
+            return
+
+        if translated_query is None:
+            return
+        if translated_query.startswith("-- NEEDS_SOURCE:"):
+            messagebox.showinfo(
+                "Data source needed",
+                translated_query.partition(":")[2].strip(),
+                parent=self,
+            )
+            return
+
+        formatted_query = format_query(translated_query)
+        compilation_result = compile_to_python(formatted_query)
+        if not isinstance(compilation_result, Success):
+            messagebox.showerror(
+                "Groq returned invalid QueryFlow syntax",
+                str(compilation_result.unwrap_error()),
+                parent=self,
+            )
+            return
+
+        replace_text(self.sql_textbox, formatted_query)
+        Colorizer.highlight_syntax(self.sql_textbox, self.sql_textbox_theme)
+        self.last_sql_query = formatted_query
+        self.results_section.python_section.set_code(compilation_result.unwrap())
+        self.results_section.table_section.clear_table()
+        self.error_section.clear_error()
 
     def copy_to_clipboard(self, text: str):
         # Copy the provided text to the clipboard
