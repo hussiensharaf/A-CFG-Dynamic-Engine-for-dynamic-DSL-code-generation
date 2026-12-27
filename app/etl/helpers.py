@@ -18,6 +18,7 @@ from app.compiler.ast_nodes import *
 # existing caller of app.etl.helpers.is_coordinate_like_column /
 # app.etl.helpers._arith_expr_display_name keeps working unchanged
 # (code-quality scan, item 6/12).
+from app.core import math_functions
 from app.core.query_utils import is_coordinate_like_column, _arith_expr_display_name
 
 
@@ -87,7 +88,16 @@ def evaluate_expression(data: pd.DataFrame, expression: Any):
     if isinstance(expression, dict):
         operator = expression["type"]
         if operator == "cast":  # result of a user-defined function call
-            return cast_value(evaluate_expression(data, expression["left"]), expression["to"])
+            value = evaluate_expression(data, expression["left"])
+            # `to` is None for a component declared without a return type
+            return value if expression["to"] is None else cast_value(value, expression["to"])
+        if operator == "fn":  # built-in math function: EXP, LN, SQRT, ABS, MAX, MIN
+            right = expression["right"]
+            return math_functions.evaluate(
+                expression["name"],
+                evaluate_expression(data, expression["left"]),
+                None if right is None else evaluate_expression(data, right),
+            )
         left = evaluate_expression(data, expression["left"])
         right = evaluate_expression(data, expression["right"])
         return _ARITHMETIC_OPERATORS[operator](left, right)
@@ -157,6 +167,17 @@ def apply_filtering(data: pd.DataFrame, filters_expressions_tree: dict) -> pd.Da
     # changes - while additionally resolving an arithmetic expression tree
     # on either side, directly into a pandas Series, with no new column
     # needing to be materialized just to filter by it.
+    if operator in ("in", "not in"):
+        # col IN (a, b, ...) keeps the rows in their original order. NOT IN
+        # follows SQL: a row whose value is missing is not "not in" anything,
+        # so it is left out rather than kept.
+        column = evaluate_expression(data, filters_expressions_tree["left"])
+        if not isinstance(column, pd.Series):
+            column = pd.Series(column, index=data.index)
+        values = [evaluate_expression(data, v) for v in filters_expressions_tree["right"]]
+        inside = column.isin(values)
+        return data[inside] if operator == "in" else data[column.notna() & ~inside]
+
     left_operand = evaluate_expression(data, filters_expressions_tree["left"])
     right_operand = evaluate_expression(data, filters_expressions_tree["right"])
 

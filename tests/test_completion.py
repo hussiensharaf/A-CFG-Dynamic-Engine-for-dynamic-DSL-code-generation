@@ -5,6 +5,8 @@ import sqlite3
 import pytest
 
 from app.compiler.lex import agg_functions, reserved
+from app.core.math_functions import NAMES as MATH_FUNCTIONS
+from app.core.standard_components import NAMES as STANDARD_COMPONENTS
 from app.etl.autoComplete.completion import complete
 from app.etl.controllers import compile_to_python
 
@@ -27,10 +29,10 @@ def people(tmp_path):
 def test_statement_start():
     assert suggest("")[1] == [
         "SELECT", "INSERT INTO", "UPDATE", "DELETE FROM", "AREA", "FUNCTION",
-        "TRAIN MODEL", "TEST MODEL", "PREDICT MODEL",
+        "DEFINE COMPONENT", "TRAIN MODEL", "TEST MODEL", "PREDICT MODEL",
     ]
     assert suggest("se") == ("se", ["SELECT"])
-    assert suggest("select * from {csv:a.csv};\nde") == ("de", ["DELETE FROM"])
+    assert suggest("select * from {csv:a.csv};\nde") == ("de", ["DELETE FROM", "DEFINE COMPONENT"])
 
 
 def test_a_word_that_is_already_complete_offers_nothing():
@@ -115,11 +117,14 @@ def test_every_keyword_offered_is_one_the_language_has(people):
                 # statements are keywords of the language without being lexer
                 # reserved words.
                 assert set(item.text.split()) <= set(reserved) | {
-                    "AREA", "FUNCTION", "RETURNS", "INT", "FLOAT", "STRING",
-                    "TRAIN", "TEST", "PREDICT", "MODEL",
+                    "AREA", "FUNCTION", "DEFINE", "COMPONENT", "RETURNS", "INT", "FLOAT",
+                    "STRING", "TRAIN", "TEST", "PREDICT", "MODEL",
                 }, item.text
             if item.kind == "function":
-                assert item.text.rstrip("(") in agg_functions
+                assert (
+                    item.text.rstrip("(").lower() in set(agg_functions) | set(MATH_FUNCTIONS)
+                    or item.text.rstrip("(") in STANDARD_COMPONENTS
+                )
 
 
 @pytest.mark.parametrize(
@@ -152,7 +157,7 @@ def test_function_definition_is_guided_step_by_step():
     assert suggest("FUNCTION f(x INT) ")[1] == ["RETURNS"]
     assert suggest("FUNCTION f(x INT) RETURNS ")[1] == ["INT", "FLOAT", "STRING"]
     assert suggest("FUNCTION f(x INT) RETURNS INT ")[1] == ["AS"]
-    assert suggest("FUNCTION f(x INT, y FLOAT) RETURNS INT AS x + ")[1] == ["x", "y"]
+    assert suggest("FUNCTION f(x INT, y FLOAT) RETURNS INT AS x + ")[1][:2] == ["x", "y"]
 
 
 def test_defined_functions_are_offered_in_the_query_and_the_parameters_are_not():
@@ -184,3 +189,33 @@ def test_model_statements_are_completed_step_by_step(tmp_path):
     assert suggest(train + "TYPE ")[1] == ["classification", "regression"]
     # after WHERE the ordinary condition completion takes over
     assert suggest(train + "TARGET temperature WHERE ")[1][:2] == ["temperature", "pressure"]
+
+
+def test_define_component_is_guided_step_by_step():
+    assert suggest("DEFINE COM") == ("COM", ["COMPONENT"])
+    assert suggest("DEFINE ")[1] == ["COMPONENT"]
+    assert suggest("DEFINE COMPONENT f(x ")[1] == []  # types are optional
+    assert suggest("DEFINE COMPONENT f(x) ")[1] == ["RETURNS", "AS"]
+    assert suggest("DEFINE COMPONENT f(x) RETURNS ")[1] == ["INT", "FLOAT", "STRING"]
+    assert suggest("DEFINE COMPONENT f(x) RETURNS INT ")[1] == ["AS"]
+    body = suggest("DEFINE COMPONENT f(x, y) AS x + ")[1]
+    assert body[:2] == ["x", "y"] and "EXP(" in body and "SQRT(" in body
+
+
+def test_defined_components_and_math_functions_are_offered_in_the_query():
+    query = "DEFINE COMPONENT shade(g) AS g * 2;\nSELECT sh"
+    assert suggest(query) == ("sh", ["shade("])
+    assert "SQRT(" in suggest("SELECT sq")[1]
+
+
+def test_a_line_comment_hides_its_words_from_the_completer():
+    # a definition that only appears in a comment is not a definition
+    query = "-- DEFINE COMPONENT ghost(g) AS g;\nSELECT gh"
+    assert suggest(query)[1] == []
+
+
+def test_a_component_definition_is_compilable_when_completed_as_suggested(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "a.csv").write_text("x\n1\n")
+    query = "DEFINE COMPONENT tax(p) AS p * 2;\nSELECT tax(x) FROM {csv:a.csv};"
+    assert compile_to_python(query).is_success()

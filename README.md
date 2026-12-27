@@ -77,7 +77,7 @@ FUNCTION tax(price FLOAT, rate FLOAT) RETURNS FLOAT AS price * (1 + rate);
 SELECT name, tax(price, 0.14) AS total FROM {csv:orders.csv} WHERE tax(price, 0.14) > 100;
 ```
 
-Parameter and return types are `INT`, `FLOAT` or `STRING`; calls are checked at compile time (argument count, types, unknown names) and expanded into ordinary expressions. See the [Language Guide](docs/LANGUAGE_GUIDE.md#user-defined-functions).
+`DEFINE COMPONENT name(a, b) AS expression;` is the same with types optional, and `PV_OUTPUT`, `WIND_SPEED_AT` and `WIND_15M` are built in. Math functions `EXP`, `LN`, `SQRT`, `ABS`, `MAX(a, b)`, `MIN(a, b)`, `-- comments` and `IN` / `NOT IN` are supported. Parameter and return types are `INT`, `FLOAT` or `STRING`; calls are checked at compile time (argument count, types, unknown names) and expanded into ordinary expressions. See the [Language Guide](docs/LANGUAGE_GUIDE.md#user-defined-functions).
 
 ### GUI
 

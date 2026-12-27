@@ -20,13 +20,14 @@ import sqlparse
 
 # Comments are matched only so that a quote or brace written inside one is
 # not taken for the start of a literal; they are left in place.
-_LITERALS = re.compile(r'(/\*.*?\*/)|\{[^{}]*\}|"[^"\n]*"', re.DOTALL)
+_LITERALS = re.compile(r'(/\*.*?\*/|--[^\n]*)|\{[^{}]*\}|"[^"\n]*"', re.DOTALL)
 
 # The area and function definitions (and any comments among them) at the top
 # of a query.
 _DEFINITIONS = re.compile(
-    r"(?:(?:\s|/\*.*?\*/)*(?:(?i:area)\s+\w+\s*=[^;{}]*;"
-    r"|(?i:function)\s+\w+\s*\([^)]*\)\s*(?i:returns)\s+\w+\s+(?i:as)\s[^;{}]*;))+",
+    r"(?:(?:\s|/\*.*?\*/|--[^\n]*)*(?:(?i:area)\s+\w+\s*=[^;{}]*;"
+    r"|(?i:function)\s+\w+\s*\([^)]*\)\s*(?i:returns)\s+\w+\s+(?i:as)\s[^;{}]*;"
+    r"|(?i:define)\s+(?i:component)\s+\w+\s*\([^)]*\)\s*(?:(?i:returns)\s+\w+\s+)?(?i:as)\s[^;{}]*;))+",
     re.DOTALL,
 )
 

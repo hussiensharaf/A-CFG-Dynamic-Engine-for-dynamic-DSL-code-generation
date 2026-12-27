@@ -313,6 +313,12 @@ def where_mask(tree):
         return f"({where_mask(tree['left'])}) {joiner} ({where_mask(tree['right'])})"
     if kind == "not":
         return f"~({where_mask(tree['operand'])})"
+    if kind in ("in", "not in"):
+        column = _operand(tree["left"])
+        values = ", ".join(_operand(v) for v in tree["right"])
+        if kind == "in":
+            return f"({column}).isin([{values}])"
+        return f"({column}).notna() & ~({column}).isin([{values}])"
     if kind == "like":
         # apply_filtering uses re.match on str(value); Series.str.match is the
         # same anchored-at-start match.

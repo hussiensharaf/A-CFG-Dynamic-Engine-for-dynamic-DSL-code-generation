@@ -58,7 +58,10 @@ class Colorizer:
         "DELETE",
         "GROUP",
         "FUNCTION",
+        "DEFINE",
+        "COMPONENT",
         "RETURNS",
+        "IN",
         "AS",
         "TRAIN",
         "TEST",
@@ -134,7 +137,7 @@ class Colorizer:
             # Strings (both single and double quotes)
             ("string", r'".*?"|\'.*?\'', None),
             # Comments (multi-line)
-            ("comment", r"/\*.*?\*/", None),
+            ("comment", r"/\*.*?\*/|--[^\n]*", None),
             # Numbers
             ("number", r"\b\d+\b", None),
             # Bracket types

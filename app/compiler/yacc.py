@@ -12,7 +12,7 @@ from app.core.errors import ParserError
 from app.etl.helpers import is_coordinate_like_column, _arith_expr_display_name
 from app.core.query_utils import parse_datasource
 from app.core.gee_path import GEE_TYPES, Circle, Polygon, resolve_areas
-from app.core import user_functions
+from app.core import math_functions, user_functions
 
 
 start = "start"
@@ -122,12 +122,18 @@ def _syntax_error(message, p, n=1):
     return ParserError(message, p[n], p.lineno(n), p.lexpos(n))
 
 
+# The components of app.core.standard_components, filled in once by
+# app/compiler/__init__.py after the parser exists (they are compiled by it).
+STANDARD_FUNCTIONS = {}
+
+
 def p_area_definitions_empty(p):
     "area_definitions : empty"
     # Reduced once at the start of every SELECT, so no definition can leak
     # from one query into the next.
     p.parser.areas = {}
-    p.parser.functions = {}
+    p.parser.functions = dict(STANDARD_FUNCTIONS)
+    p.parser.defined = set()  # names defined by this query itself
 
 
 def p_area_definitions(p):
@@ -159,58 +165,116 @@ def p_area_definition(p):
 
 
 def p_function_definition(p):
-    """function_definition : SIMPLE_COLNAME SIMPLE_COLNAME LPAREN function_params RPAREN SIMPLE_COLNAME SIMPLE_COLNAME AS exp SIMICOLON
-    | SIMPLE_COLNAME SIMPLE_COLNAME LPAREN RPAREN SIMPLE_COLNAME SIMPLE_COLNAME AS exp SIMICOLON"""
-    if len(p) == 11:
-        keyword, name, params, returns_kw, returns, body = p[1], p[2], p[4], p[6], p[7], p[9]
-        returns_at = 6
+    """function_definition : SIMPLE_COLNAME SIMPLE_COLNAME LPAREN param_list_opt RPAREN returns_opt AS exp SIMICOLON
+    | SIMPLE_COLNAME SIMPLE_COLNAME SIMPLE_COLNAME LPAREN param_list_opt RPAREN returns_opt AS exp SIMICOLON"""
+    # FUNCTION name(param TYPE, ...) RETURNS TYPE AS expr;
+    # DEFINE COMPONENT name(param [TYPE], ...) [RETURNS TYPE] AS expr;
+    # Both are one rule so that a mistake in either gets a useful message
+    # instead of a bare syntax error; the strict/relaxed difference is
+    # enforced in user_functions.define.
+    if len(p) == 10:
+        keyword, name_at = p[1], 2
+        name, params, returns, body = p[2], p[4], p[6], p[8]
     else:
-        keyword, name, params, returns_kw, returns, body = p[1], p[2], [], p[5], p[6], p[8]
-        returns_at = 5
-    if keyword.lower() != "function":
+        keyword, name_at = f"{p[1]} {p[2]}", 3
+        name, params, returns, body = p[3], p[5], p[7], p[9]
+        if p[1].lower() != "define" or p[2].lower() != "component":
+            raise _syntax_error(
+                f"Syntax error at '{p[1]} {p[2]}': expected DEFINE COMPONENT "
+                "name(...) AS expression;",
+                p,
+            )
+    component = name_at == 3
+    if not component and keyword.lower() != "function":
         raise _syntax_error(
-            f"Syntax error at '{keyword}': expected SELECT, AREA name = ...; "
-            "or FUNCTION name(...) RETURNS type AS expression;",
+            f"Syntax error at '{keyword}': expected SELECT, AREA name = ...;, "
+            "FUNCTION name(...) RETURNS type AS expression; or "
+            "DEFINE COMPONENT name(...) AS expression;",
             p,
         )
-    if returns_kw.lower() != "returns":
+    if returns is not None and returns[0].lower() != "returns":
         raise _syntax_error(
-            f"Syntax error at '{returns_kw}': expected RETURNS <type> after the parameters.",
+            f"Syntax error at '{returns[0]}': expected RETURNS <type> after the parameters.",
             p,
-            returns_at,
         )
-    if name in p.parser.functions:
-        raise _syntax_error(f"Function '{name}' is defined twice.", p, 2)
+    if name in p.parser.defined:
+        raise _syntax_error(f"Function '{name}' is defined twice.", p, name_at)
     try:
-        p.parser.functions[name] = user_functions.define(name, params, returns, body)
+        p.parser.functions[name] = user_functions.define(
+            name,
+            params,
+            None if returns is None else returns[1],
+            body,
+            component=component,
+        )
+        p.parser.defined.add(name)
     except user_functions.FunctionError as error:
-        raise _syntax_error(str(error), p, 2)
+        raise _syntax_error(str(error), p, name_at)
 
 
-def p_function_params(p):
-    """function_params : SIMPLE_COLNAME SIMPLE_COLNAME
-    | function_params COMMA SIMPLE_COLNAME SIMPLE_COLNAME"""
-    if len(p) == 3:
-        p[0] = [(p[1], p[2])]
-    else:
-        p[0] = p[1] + [(p[3], p[4])]
+def p_param_list_opt(p):
+    """param_list_opt : empty
+    | param_list"""
+    p[0] = [] if p[1] is None else p[1]
+
+
+def p_param_list(p):
+    """param_list : param
+    | param_list COMMA param"""
+    p[0] = [p[1]] if len(p) == 2 else p[1] + [p[3]]
+
+
+def p_param(p):
+    """param : SIMPLE_COLNAME
+    | SIMPLE_COLNAME SIMPLE_COLNAME"""
+    # (name, type) - the type is optional for DEFINE COMPONENT
+    p[0] = (p[1], p[2] if len(p) == 3 else None)
+
+
+def p_returns_opt(p):
+    """returns_opt : empty
+    | SIMPLE_COLNAME SIMPLE_COLNAME"""
+    p[0] = None if len(p) == 2 else (p[1], p[2])
 
 
 def p_arith_call(p):
     """arith_call : SIMPLE_COLNAME LPAREN call_arguments RPAREN
     | SIMPLE_COLNAME LPAREN RPAREN"""
     name = p[1]
+    arguments = p[3] if len(p) == 5 else []
+    if math_functions.is_builtin(name):
+        try:
+            p[0] = math_functions.make_call(name, arguments)
+        except ValueError as error:
+            raise _syntax_error(str(error), p)
+        return
     function = p.parser.functions.get(name)
     if function is None:
         known = ", ".join(p.parser.functions) or "none defined"
         raise _syntax_error(
             f"Unknown function '{name}' (functions in this query: {known}). "
-            "Define it before SELECT: FUNCTION name(param TYPE) RETURNS TYPE AS expression;",
+            "Define it before SELECT: DEFINE COMPONENT name(param, ...) AS expression;",
             p,
         )
     try:
-        p[0] = user_functions.call(function, p[3] if len(p) == 5 else [])
+        p[0] = user_functions.call(function, arguments)
     except user_functions.FunctionError as error:
+        raise _syntax_error(str(error), p)
+
+
+def p_arith_call_two_numbers(p):
+    "arith_call : AGGREGATION_FUNCTION LPAREN exp COMMA call_arguments RPAREN"
+    # MAX(a, b) and MIN(a, b) are the row-by-row functions; MAX(col) and
+    # MIN(col) with one column stay the aggregations (same word, told apart
+    # by the comma).
+    if p[1] not in ("max", "min"):
+        raise _syntax_error(
+            f"{p[1].upper()} takes a single column; only MAX and MIN accept two values.",
+            p,
+        )
+    try:
+        p[0] = math_functions.make_call(p[1], [p[3]] + p[5])
+    except ValueError as error:
         raise _syntax_error(str(error), p)
 
 
@@ -1055,6 +1119,28 @@ def p_cond_3(p):
     | exp LIKE STRING
     | exp logical exp"""
     p[0] = {"type": p[2], "left": p[1], "right": p[3]}
+
+
+def p_conditions_in(p):
+    """conditions : exp IN LPAREN in_values RPAREN
+    | exp NOT IN LPAREN in_values RPAREN"""
+    # region IN ("east", "north")   /   id NOT IN (1, 2, 3)
+    if len(p) == 6:
+        p[0] = {"type": "in", "left": p[1], "right": p[4]}
+    else:
+        p[0] = {"type": "not in", "left": p[1], "right": p[5]}
+
+
+def p_in_values(p):
+    """in_values : in_value
+    | in_values COMMA in_value"""
+    p[0] = [p[1]] if len(p) == 2 else p[1] + [p[3]]
+
+
+def p_in_value(p):
+    """in_value : STRING
+    | NUMBER"""
+    p[0] = p[1]
 
 
 def p_conditions_not(p):

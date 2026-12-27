@@ -22,6 +22,8 @@ from dataclasses import dataclass
 import pandas as pd
 
 from app.compiler.lex import agg_functions, reserved
+from app.core.math_functions import NAMES as MATH_FUNCTIONS
+from app.core.standard_components import NAMES as STANDARD_COMPONENTS
 from app.etl.autoComplete.metadat_provider import MetadataProvider
 
 logger = logging.getLogger(__name__)
@@ -72,7 +74,7 @@ _GEE_BANDS = {
 }
 
 _TYPES = ["INT", "FLOAT", "STRING"]
-_FUNCTION_HEAD = re.compile(r"\b(?i:function)\s+(\w+)\s*\(([^)]*)\)")
+_FUNCTION_HEAD = re.compile(r"\b(?:(?i:function)|(?i:define)\s+(?i:component))\s+(\w+)\s*\(([^)]*)\)")
 _STATEMENT_STARTS = [
     "SELECT",
     "INSERT INTO",
@@ -80,6 +82,7 @@ _STATEMENT_STARTS = [
     "DELETE FROM",
     "AREA",
     "FUNCTION",
+    "DEFINE COMPONENT",
     "TRAIN MODEL",
     "TEST MODEL",
     "PREDICT MODEL",
@@ -93,7 +96,7 @@ _ALGORITHMS = ["random_forest", "decision_tree", "knn", "linear", "logistic"]
 _JOINS = ["INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL OUTER JOIN"]
 _TAIL_CLAUSES = ["ORDER BY", "LIMIT", "TAIL"]
 
-_STRING_OR_COMMENT = re.compile(r'/\*.*?(\*/|$)|"[^"\n]*("|$)', re.DOTALL | re.MULTILINE)
+_STRING_OR_COMMENT = re.compile(r'/\*.*?(\*/|$)|--[^\n]*|"[^"\n]*("|$)', re.DOTALL | re.MULTILINE)
 _SOURCE = re.compile(r"\{\s*(\w+)\s*:([^{}]*)\}")
 _WORD = re.compile(r"\[?[^\W\d]\w*$|\[$")
 
@@ -192,7 +195,7 @@ def _in_gee(query, path, path_start, cursor):
 
 
 def _area_names(query):
-    visible = re.sub(r"/\*.*?\*/", " ", query, flags=re.DOTALL)
+    visible = re.sub(r"/\*.*?\*/|--[^\n]*", " ", query, flags=re.DOTALL)
     return list(dict.fromkeys(re.findall(r"\b(?i:area)\s+([A-Za-z_]\w*)\s*=", visible)))
 
 
@@ -234,18 +237,21 @@ def _sources():
 
 def _functions(query=""):
     items = [Completion(f"{name}(", f"{name}( )", "function") for name in agg_functions]
-    for name in _user_function_names(query):
+    items += [Completion(f"{name.upper()}(", f"{name.upper()}( )", "function")
+              for name in MATH_FUNCTIONS if name not in agg_functions]
+    for name in dict.fromkeys([*STANDARD_COMPONENTS, *_user_function_names(query)]):
         items.append(Completion(f"{name}(", f"{name}( )", "function"))
     return items
 
 
 def _user_function_names(query):
-    visible = re.sub(r"/\*.*?\*/", " ", query, flags=re.DOTALL)
+    visible = re.sub(r"/\*.*?\*/|--[^\n]*", " ", query, flags=re.DOTALL)
     return list(dict.fromkeys(m.group(1) for m in _FUNCTION_HEAD.finditer(visible)))
 
 
-def _in_function_definition(upper, tokens, last):
-    """FUNCTION name(param TYPE, ...) RETURNS TYPE AS expression;"""
+def _in_function_definition(upper, tokens, last, component=False):
+    """FUNCTION name(param TYPE, ...) RETURNS TYPE AS expression;
+    DEFINE COMPONENT name(param, ...) [RETURNS TYPE] AS expression;"""
     body = upper[1:]
     if "AS" in body:
         names = []
@@ -253,12 +259,16 @@ def _in_function_definition(upper, tokens, last):
         if head:
             names = [p.split()[0] for p in head.group(2).split(",") if p.split()]
         if last == "AS" or last in ("(", ",", "+", "-", "*", "/", "%"):
-            return [Completion(n, n, "column") for n in names]
+            items = [Completion(n, n, "column") for n in names]
+            return items + [Completion(f"{f.upper()}(", f"{f.upper()}( )", "function")
+                            for f in MATH_FUNCTIONS]
         return []
     if "RETURNS" in body:
         return _keywords(*_TYPES) if last == "RETURNS" else _keywords("AS")
     if ")" in body:
-        return _keywords("RETURNS")
+        return _keywords("RETURNS", "AS") if component else _keywords("RETURNS")
+    if component:
+        return []  # parameter types are optional: nothing to insist on
     # inside the parameter list, three tokens per parameter: name TYPE ,
     inside = body[body.index("(") + 1 :] if "(" in body else []
     if len(inside) % 3 == 1:  # a name was just typed, its type comes next
@@ -291,7 +301,7 @@ def _in_query(query, masked, cursor):
 
     clauses = ("SELECT", "FROM", "INTO", "WHERE", "GROUP", "ORDER", "LIMIT", "TAIL",
                "JOIN", "ON", "UPDATE", "SET", "DELETE", "INSERT", "VALUES", "AREA",
-               "FUNCTION")
+               "FUNCTION", "DEFINE")
     at = max((i for i, t in enumerate(upper) if t in clauses), default=None)
     if at is None:
         return start, _keywords(*_STATEMENT_STARTS)
@@ -308,6 +318,11 @@ def _in_query(query, masked, cursor):
 
     if clause == "FUNCTION":
         return start, _in_function_definition(upper[at:], tokens[at:], last)
+
+    if clause == "DEFINE":
+        if not rest:
+            return start, _keywords("COMPONENT")
+        return start, _in_function_definition(upper[at:], tokens[at:], last, component=True)
 
     if clause == "SELECT":
         if not rest or last in (",", "DISTINCT", "(", "+", "-", "/"):
@@ -349,7 +364,7 @@ def _in_query(query, masked, cursor):
             if "=" not in operands and "==" not in operands:
                 return start, []
             return start, _keywords("AND", "OR", "WHERE", *_JOINS, "GROUP BY", *_TAIL_CLAUSES)
-        return start, _keywords("AND", "OR", "LIKE", "GROUP BY", *_TAIL_CLAUSES)
+        return start, _keywords("AND", "OR", "LIKE", "IN", "NOT IN", "GROUP BY", *_TAIL_CLAUSES)
 
     if clause in ("GROUP", "ORDER"):
         if not rest:

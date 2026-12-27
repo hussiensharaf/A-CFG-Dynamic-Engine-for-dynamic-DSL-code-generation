@@ -78,3 +78,22 @@ def test_function_definitions_are_left_as_written():
     assert formatted.startswith(definitions + "\nSELECT")
     assert "{csv:a.csv}" in formatted
     assert format_query(formatted) == formatted  # tidying twice changes nothing
+
+
+def test_component_definitions_are_left_as_written():
+    definitions = (
+        "-- two components\n"
+        "DEFINE COMPONENT shade(g, aod) AS g * EXP(-0.18 * aod);\n"
+        "DEFINE COMPONENT warm(t FLOAT, k) RETURNS FLOAT AS MAX(0.0, t - k);"
+    )
+    query = definitions + "\nSELECT shade(a, b) AS s FROM {csv:a.csv} WHERE a > 1 AND b < 5;"
+    formatted = format_query(query)
+    assert formatted.startswith(definitions + "\nSELECT")
+    assert format_query(formatted) == formatted
+
+
+def test_a_line_comment_is_kept_and_its_quotes_do_not_confuse_the_formatter():
+    query = 'SELECT a FROM {csv:a.csv} -- the "best" rows {csv:x}\nWHERE a > 1;'
+    formatted = format_query(query)
+    assert '-- the "best" rows {csv:x}' in formatted
+    assert compile_to_python(formatted).is_success()
