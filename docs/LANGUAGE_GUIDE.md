@@ -545,13 +545,15 @@ time - is the same, and the two forms can be mixed in one query.
 ```sql
 -- attenuation of sunlight by dust (aod = aerosol optical depth)
 DEFINE COMPONENT shaded(g, aod) AS g * EXP(-0.18 * aod);
-DEFINE COMPONENT warm(t FLOAT, limit) RETURNS FLOAT AS MAX(0.0, t - limit);
+DEFINE COMPONENT warm(t FLOAT, cap) RETURNS FLOAT AS MAX(0.0, t - cap);
 
 SELECT shaded(irradiance, aod) AS g_eff, warm(temp_c, 25.0) AS excess
 FROM {csv:/data/weather.csv};
 ```
 
-A body can only use its parameters and literals, so **constants a formula
+Parameter names cannot be keywords of the language (`limit`, `order`, `group`,
+...); the compiler reports a syntax error at the keyword. A body can only
+use its parameters and literals, so **constants a formula
 needs are passed in as parameters** (`area_m2`, `cp`, ...), not hidden in the
 definition. Mistakes are reported when the query is compiled, e.g. `Function
 'f' takes 2 argument(s) (a, b FLOAT), but 1 were given.`
