@@ -444,7 +444,7 @@ def test_keywords_includes_real_grammar_keywords_previously_missing(real_keyword
 @pytest.mark.parametrize(
     "phantom_keyword",
     [
-        "CROSS", "IN", "BETWEEN", "IS", "NULL", "UNION", "INTERSECT",
+        "CROSS", "BETWEEN", "IS", "NULL", "UNION", "INTERSECT",
         "EXCEPT", "HAVING", "EXISTS", "CASE", "WHEN", "THEN", "ELSE", "END",
     ],
 )
@@ -491,7 +491,7 @@ def _where_condition_keyword_suggestions(engine, partial: str) -> set:
 
 @pytest.mark.parametrize(
     "partial, phantom_keyword",
-    [("i", "IN"), ("b", "BETWEEN"), ("is", "IS"), ("nu", "NULL")],
+    [("b", "BETWEEN"), ("is", "IS"), ("nu", "NULL")],
 )
 def test_where_condition_keywords_exclude_tokens_the_lexer_does_not_recognize(
     engine, partial, phantom_keyword
@@ -505,7 +505,8 @@ def test_where_condition_keywords_exclude_tokens_the_lexer_does_not_recognize(
 
 
 @pytest.mark.parametrize(
-    "partial, real_keyword", [("a", "AND"), ("o", "OR"), ("n", "NOT"), ("li", "LIKE")]
+    "partial, real_keyword",
+    [("a", "AND"), ("o", "OR"), ("n", "NOT"), ("li", "LIKE"), ("i", "IN")],
 )
 def test_where_condition_keywords_still_offer_real_logical_operators(
     engine, partial, real_keyword

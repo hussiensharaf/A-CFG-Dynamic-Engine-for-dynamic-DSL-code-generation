@@ -204,7 +204,7 @@ class AutocompleteEngine:
     def _determine_context(self, text_before_cursor: str) -> AutocompleteContext:
         """Determine what context the cursor is in"""
         text = text_before_cursor.strip().upper()
-        text = re.sub(r'/\*.*?\*/', '', text, flags=re.DOTALL)
+        text = re.sub(r'/\*.*?\*/|--[^\n]*', '', text, flags=re.DOTALL)
         
         if not text or text.endswith(';'):
             return AutocompleteContext.KEYWORD

@@ -74,7 +74,7 @@ _ARITH_PRECEDENCE = {"+": 1, "-": 1, "*": 2, "/": 2, "%": 2}
 
 
 def _needs_group(child, parent_op: str, is_right: bool) -> bool:
-    if not isinstance(child, dict) or child["type"] == "cast":
+    if not isinstance(child, dict) or child["type"] in ("cast", "fn"):
         return False
     below = _ARITH_PRECEDENCE[child["type"]] - _ARITH_PRECEDENCE[parent_op]
     return below < 0 or (below == 0 and is_right)
@@ -118,6 +118,12 @@ def _arith_expr_display_name(expr) -> str:
     if isinstance(expr, dict) and expr["type"] == "cast":
         # a user-defined function call: named after the call itself
         return expr.get("label") or _arith_expr_display_name(expr["left"])
+    if isinstance(expr, dict) and expr["type"] == "fn":
+        # a built-in math function: EXP(x) -> "exp_x", MAX(0, x) -> "max_0_x"
+        parts = [expr["name"], _arith_expr_display_name(expr["left"])]
+        if expr["right"] is not None:
+            parts.append(_arith_expr_display_name(expr["right"]))
+        return "_".join(parts)
     if isinstance(expr, dict):
         op = expr["type"]
         left = _arith_expr_display_name(expr["left"])

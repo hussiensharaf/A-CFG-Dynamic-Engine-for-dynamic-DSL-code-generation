@@ -69,6 +69,7 @@ reserved = [
     "FULL",
     "OUTER",
     "ON",
+    "IN",
 ]
 tokens = [
     "FLOATNUMBER",
@@ -127,6 +128,7 @@ t_ignore = " \t"  # Spaces and tabs
 
 
 t_ignore_COMMENT = r"/\*([^*]|\*(?!/))*\*/"  # Comment
+t_ignore_LINECOMMENT = r"--[^\n]*"  # "-- to the end of the line"
 
 
 digit = r"([0-9])"
@@ -337,6 +339,12 @@ def t_ON(t):
     return t
 
 
+@TOKEN(r"in\b")
+def t_IN(t):
+    t.value = t.value.lower()
+    return t
+
+
 # endregion
 
 
@@ -355,7 +363,7 @@ def t_ON(t):
 # keywords at all; app.compiler.yacc recognises them by their text, the same
 # way it recognises AREA and CIRCLE.
 _MODEL_STATEMENT_KEYWORDS = {"train": "TRAIN", "test": "TEST", "predict": "PREDICT"}
-_COMMENT = re.compile(r"/\*([^*]|\*(?!/))*\*/")
+_COMMENT = re.compile(r"/\*([^*]|\*(?!/))*\*/|--[^\n]*")
 
 
 def _is_first_word(text, position):

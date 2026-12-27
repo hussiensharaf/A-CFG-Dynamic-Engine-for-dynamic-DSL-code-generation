@@ -74,6 +74,16 @@ def test_comments_are_left_alone():
     assert query.startswith("/* AREA farm = old; {gee:x|y|a|b|1|2|3} */\nAREA farm = CIRCLE")
 
 
+def test_line_comments_are_left_alone():
+    query = (
+        "-- AREA farm = old; {gee:x|y|a|b|1|2|3}\n"
+        "SELECT * FROM {gee:p|A/B|2024-01-01|2024-01-02|31|30|100};"
+    )
+    query, _, changed = edits.set_area(query, 0, "farm", CIRCLE)
+    assert changed == 1
+    assert query.startswith("-- AREA farm = old; {gee:x|y|a|b|1|2|3}\nAREA farm = CIRCLE")
+
+
 def test_empty_editor_gets_a_complete_query():
     query, _, changed = edits.set_area("", 0, "farm", CIRCLE)
     assert changed == 1

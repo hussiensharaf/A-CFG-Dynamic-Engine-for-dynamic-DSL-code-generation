@@ -40,7 +40,10 @@ engine's internals (how the compiler or GUI are built) — see the main
    - [LIMIT / TAIL](#limit--tail)
 3. [Aggregation functions](#aggregation-functions)
 4. [Arithmetic expressions & computed columns](#arithmetic-expressions--computed-columns)
+   - [Math functions](#math-functions)
 5. [User-defined functions](#user-defined-functions)
+   - [DEFINE COMPONENT](#define-component)
+   - [Standard components](#standard-components)
 6. [INSERT](#insert)
 7. [UPDATE](#update)
 8. [DELETE](#delete)
@@ -296,6 +299,8 @@ Comparison operators:
 | `>` , `>=` | greater than / or equal |
 | `<` , `<=` | less than / or equal |
 | `LIKE` | pattern match — **see below, this is not SQL's `%`/`_` wildcard syntax** |
+| `IN (a, b, ...)` | the value is one of the listed strings or numbers |
+| `NOT IN (a, b, ...)` | the value is none of them |
 
 The left-hand side of a comparison can be a column, a qualified/bracketed
 column, a literal number or string, or an arithmetic expression — so
@@ -310,6 +315,11 @@ the string, not the whole string. `name LIKE "Jo"` matches `"John"` and
 whole value, anchor it yourself with `$` (e.g. `"Jo$"`). To match a literal
 substring that might contain regex special characters, escape them
 (`.`→`\.`, etc.).
+
+**`IN` / `NOT IN`** take a non-empty list of string or number literals:
+`region IN ("east", "north")`, `id NOT IN (1, 2, 3)`. Rows keep their original
+order. Following SQL, a row whose value is missing is neither `IN` nor
+`NOT IN` any list, so it is left out of both.
 
 ```sql
 SELECT * FROM {csv:/data/people.csv}
@@ -428,7 +438,38 @@ SELECT (B8 - B4) / (B8 + B4) AS ndvi FROM {csv:/data/bands.csv};
 
 ---
 
+### Math functions
+
+Built-in functions that work on numbers, row by row, anywhere an expression
+is allowed (select list, `WHERE`, `ORDER BY`, inside other expressions and
+inside function bodies). Names are not case-sensitive.
+
+| Function | Result |
+|---|---|
+| `EXP(x)` | e raised to the power x |
+| `LN(x)` | natural logarithm; a value <= 0 gives a missing value for that row |
+| `SQRT(x)` | square root; a negative value gives a missing value for that row |
+| `ABS(x)` | absolute value |
+| `MAX(a, b)` | the larger of two values (row by row) |
+| `MIN(a, b)` | the smaller of two values (row by row) |
+
+```sql
+SELECT SQRT(u * u + v * v) AS speed,
+       MAX(0.0, temp - 25.0) AS excess,
+       qty * EXP(-0.18 * aod) AS attenuated
+FROM {csv:/data/weather.csv};
+```
+
+`MAX`/`MIN` with **one** column stay the aggregations (`SELECT max(price)`);
+with **two** values they are the row-by-row functions. Text given to a math
+function is an error ("SQRT needs numbers..."). A user function cannot be
+given the name of a built-in.
+
 ## User-defined functions
+
+There are two spellings of the same feature. `DEFINE COMPONENT` is the
+relaxed form, described [below](#define-component); the rest of this section
+describes `FUNCTION`, whose parameters and return type are always typed.
 
 A function has a name, typed parameters, a return type and a body. Define it
 before the `SELECT` (like an `AREA`), then call it wherever an expression can
@@ -487,6 +528,60 @@ FUNCTION <name>(<param> <TYPE>, ...) RETURNS <TYPE> AS <expression>;
   syntax error). Name it first, then group or sort on the name:
   `SELECT tax(price, 0.1) AS t, sum(qty) ... GROUP BY t`.
 - Functions exist only for the query they are written in.
+
+### DEFINE COMPONENT
+
+```
+DEFINE COMPONENT <name>(<param> [<TYPE>], ...) [RETURNS <TYPE>] AS <expression>;
+```
+
+A component is a function whose types are optional. A parameter without a
+type accepts whatever it is given (a column, a number, another expression);
+without `RETURNS` the result keeps the type of the body. Where a type *is*
+written it is enforced exactly as for `FUNCTION`. Everything else - where
+definitions go, where calls go, naming of unnamed calls, errors at compile
+time - is the same, and the two forms can be mixed in one query.
+
+```sql
+-- attenuation of sunlight by dust (aod = aerosol optical depth)
+DEFINE COMPONENT shaded(g, aod) AS g * EXP(-0.18 * aod);
+DEFINE COMPONENT warm(t FLOAT, limit) RETURNS FLOAT AS MAX(0.0, t - limit);
+
+SELECT shaded(irradiance, aod) AS g_eff, warm(temp_c, 25.0) AS excess
+FROM {csv:/data/weather.csv};
+```
+
+A body can only use its parameters and literals, so **constants a formula
+needs are passed in as parameters** (`area_m2`, `cp`, ...), not hidden in the
+definition. Mistakes are reported when the query is compiled, e.g. `Function
+'f' takes 2 argument(s) (a, b FLOAT), but 1 were given.`
+
+### Standard components
+
+Three components are built in and can be called in any query without being
+defined. They are written in the language itself
+(`app/core/standard_components.py`). A query that defines a component of the
+same name uses its own definition instead, for that query only.
+
+Units: temperatures in **degrees Celsius** (ERA5 gives kelvin: pass
+`temp_2m - 273.15`), irradiance in **W/m2** (ERA5's daily radiation is J/m2:
+divide by 86400), wind in m/s, results in **kW**.
+
+| Component | Meaning |
+|---|---|
+| `PV_OUTPUT(irradiance, temp_c, aerosol_index, area_m2)` | Net PV output of `area_m2` of panels: 18 % efficiency, cell temperature = air temperature + 0.03125 x irradiance, 0.45 % power lost per degree above 25 C, and a dust factor `EXP(-0.1 x aerosol_index)` (negative indices count as 0). |
+| `WIND_SPEED_AT(u10, v10, z0, height_m)` | Wind speed at `height_m` from the 10 m components and the roughness length `z0`, by the logarithmic profile `v10 x LN(h / z0) / LN(10 / z0)`. |
+| `WIND_15M(u10, v10, z0, rotor_area_m2, cp)` | Output of a turbine with a 15 m hub: `0.5 x 1.225 x area x cp x v15^3 / 1000`, with air density 1.225 kg/m3. `z0` must be below 10 m. |
+
+```sql
+SELECT PV_OUTPUT(irradiance, temp_c, aerosol_index, 50000) AS pv_kw,
+       WIND_15M(u10, v10, 0.03, 180.0, 0.42) AS wind_kw
+FROM {csv:/data/site_weather.csv};
+```
+
+The efficiency, the temperature coefficient and the air density are the usual
+textbook values, fixed in the formulas; every site or design value is a
+parameter.
 
 ---
 
@@ -614,6 +709,10 @@ Notes:
 
 A short list of things that look like they should work the way plain SQL
 does, but don't quite:
+
+- **Comments.** `-- text` comments out the rest of the line and
+  `/* text */` a block. A `--` inside a string (`"a--b"`) or a datasource
+  (`{csv:a--b.csv}`) is not a comment.
 
 - **String literals are double-quoted (`"text"`), not single-quoted.**
   `'text'` is a syntax error, not an alternate quoting style.

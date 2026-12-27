@@ -27,7 +27,7 @@ _TAKEN_NAMES = set(
 _METRES_PER_DEGREE = 111_320
 
 # Comments are matched first so that braces inside them are ignored.
-_COMMENT_OR_SOURCE = re.compile(r"(/\*.*?\*/)|\{([^{}]+)\}", re.DOTALL)
+_COMMENT_OR_SOURCE = re.compile(r"(/\*.*?\*/|--[^\n]*)|\{([^{}]+)\}", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,9 @@ def _definition(name: str, shape) -> str:
 
 
 def _blank_comments(query: str) -> str:
-    return re.sub(r"/\*.*?\*/", lambda m: " " * len(m.group(0)), query, flags=re.DOTALL)
+    return re.sub(
+        r"/\*.*?\*/|--[^\n]*", lambda m: " " * len(m.group(0)), query, flags=re.DOTALL
+    )
 
 
 def _define_area(query: str, name: str, shape):
